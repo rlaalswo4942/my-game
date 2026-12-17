@@ -17,7 +17,7 @@ const BAR_Y = 70;         // 남은 시간 막대 y
 const BAR_W = 24;         // 막대 가로
 const BAR_H = 520;        // 막대 세로
 
-// --- 속도 (튜닝할 숫자) ---
+// --- 속도 (튜닝할 숫자, 1초에 60프레임 기준) ---
 const TIME_MAX = 120;         // 제한 시간 (초)
 const TIME_SPEED = 1 / 60;    // 한 프레임에 줄어드는 시간 (1초에 60프레임 기준)
 const DROP_SPEED = 16;        // 사과판이 한 프레임에 떨어지는 거리 (픽셀) — 9주차: 8→16, 내려오는 동안 멈칫해서 시간 절반으로
@@ -44,6 +44,7 @@ let dropY = -600;             // 사과판이 제자리에서 위로 떨어져 �
 // 최고 점수: 저장된 값은 글자라서 Number()로 숫자로 바꾼다. 저장된 게 없으면(null) 0
 let bestScore = Number(localStorage.getItem(BEST_KEY)) || 0;
 let isNewRecord = false;      // 이번 판에 최고 점수를 새로 세웠는가
+let lastTime = 0;             // 바로 앞 프레임을 그린 시각 (밀리초)
 
 // --- 입력 상태 (마우스 이벤트가 적어 두고, 게임 루프가 읽는다) ---
 let isDragging = false;       // 지금 마우스를 누른 채 끌고 있는가
@@ -205,7 +206,7 @@ function drawDebug() {
     "state: " + state,
     "score: " + score,
     "time: " + timeLeft.toFixed(1),
-    "dropY: " + dropY,
+    "dropY: " + Math.round(dropY),
     "drag: " + isDragging,
     "start: " + startCol + "," + startRow,
     "end: " + endCol + "," + endRow,
@@ -224,9 +225,16 @@ function drawDebug() {
 }
 
 // ==========================================================
-// ⑤ 게임 루프 — 지우기 / 계산 / 그리기를 1초에 60번
+// ⑤ 게임 루프 — 지우기 / 계산 / 그리기를 화면이 바뀔 때마다 (보통 1초에 60번, 모니터마다 다름)
 // ==========================================================
 function gameLoop() {
+  // 앞 프레임부터 지금까지 60프레임 기준으로 몇 프레임만큼 지났는지 (60Hz면 약 1, 165Hz면 약 0.36)
+  // 이 값을 속도에 곱해서 어느 모니터에서나 제한 시간이 똑같이 흐르게 한다
+  // 다른 탭에 다녀오면 값이 아주 커지므로 6(0.1초)까지만 인정한다
+  const now = performance.now();
+  const frames = Math.min((now - lastTime) / (1000 / 60), 6);
+  lastTime = now;
+
   // ----- 1) 지우기: 배경으로 화면 전체를 덮는다 -----
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = sky;
@@ -245,13 +253,13 @@ function gameLoop() {
   // ----- 2) 계산 (플레이 중일 때만) -----
   if (gameState === "playing") {
     // 사과판: 아래로 떨어지다가 제자리(0)에 닿으면 멈춘다
-    dropY = dropY + DROP_SPEED;
+    dropY = dropY + DROP_SPEED * frames;
     if (dropY > 0) {
       dropY = 0;
     }
     // 시간: 사과판이 다 내려온 뒤부터 줄어들고, 0에서 멈춘다
     if (dropY === 0) {
-      timeLeft = timeLeft - TIME_SPEED;
+      timeLeft = timeLeft - TIME_SPEED * frames;
     }
     if (timeLeft < 0) {
       timeLeft = 0;
